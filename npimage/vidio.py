@@ -136,7 +136,8 @@ def load_video(filename,
                return_framerate=False,
                progress_bar=True) -> Union[np.ndarray, Tuple[np.ndarray, float]]:
     """
-    Load all images in a video file as a numpy array.
+    Load all images in a video file as a numpy array, applying any rotation
+    given in the video's metadata.
 
     Parameters
     ----------
@@ -182,6 +183,8 @@ def load_video(filename,
         return data
 
     av = _import_av()
+    rotation = _get_rotation_from_metadata(filename)
+    quarter_turns = -int(rotation or 0) // 90
     with av.open(filename) as container:
         stream = container.streams.video[0]
         num_frames = stream.frames
@@ -198,7 +201,7 @@ def load_video(filename,
             # Load first image to get shape and dtype
             frame_iter = container.decode(stream)
             first_frame = next(frame_iter)
-            first_img = first_frame.to_ndarray(format='rgb24')
+            first_img = np.rot90(first_frame.to_ndarray(format='rgb24'), k=quarter_turns)
             # Preallocate memory for the entire array
             data = np.empty((num_frames, *first_img.shape), dtype=first_img.dtype)
             # Then fill it up frame by frame
@@ -206,7 +209,7 @@ def load_video(filename,
             container.seek(0, stream=stream)
             for i, frame in tqdm(enumerate(frame_iter), total=num_frames,
                                  desc='Loading video', disable=not progress_bar):
-                img = frame.to_ndarray(format='rgb24')
+                img = np.rot90(frame.to_ndarray(format='rgb24'), k=quarter_turns)
                 if i == 0 and not np.array_equal(img, first_img):
                     raise RuntimeError('PyAV seek failed. Please report how this happened'
                                        ' at github.com/jasper-tms/npimage/issues')

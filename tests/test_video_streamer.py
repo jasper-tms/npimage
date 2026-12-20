@@ -135,6 +135,34 @@ def test_frames_trimmed_off_the_end(tmp_path):
     assert np.array_equal(loaded, [image for _, image in decoded])
 
 
+@pytest.mark.slow
+@pytest.mark.parametrize('degrees', [90, 180, 270])
+def test_rotation_metadata_is_applied(tmp_path, degrees):
+    """
+    Every way of reading a video applies the rotation in its metadata, which
+    is how phones store videos that were not recorded in landscape.
+    """
+    upright_path = tmp_path / 'upright.mp4'
+    rotated_path = tmp_path / 'rotated.mp4'
+    for arguments in (
+            ['-f', 'lavfi', '-i', 'testsrc=size=64x48:rate=30', '-t', '0.2',
+             '-c:v', 'libx264', '-pix_fmt', 'yuv420p', str(upright_path)],
+            # Copy the same encoded frames, adding only the metadata
+            ['-display_rotation', str(degrees), '-i', str(upright_path),
+             '-c', 'copy', str(rotated_path)]):
+        result = subprocess.run(['ffmpeg', '-y', *arguments],
+                                capture_output=True, text=True)
+        assert result.returncode == 0, f'ffmpeg failed: {result.stderr}'
+
+    # Both ffmpeg's -display_rotation and np.rot90 turn counter-clockwise
+    expected = np.rot90(npimage.load_video(str(upright_path)),
+                        k=degrees // 90, axes=(1, 2))
+    assert np.array_equal(npimage.load_video(str(rotated_path)), expected)
+    assert np.array_equal(list(npimage.lazy_load_video(str(rotated_path))), expected)
+    with npimage.VideoStreamer(str(rotated_path)) as vid:
+        assert np.array_equal([vid[i] for i in range(vid.n_frames)], expected)
+
+
 def test_duration_matches_n_frames_over_fps():
     """
     `duration` follows the View-B convention: each frame occupies one
