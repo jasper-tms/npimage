@@ -780,8 +780,7 @@ def test_webm_random_access_returns_correct_frames(tmp_path):
 def test_webm_with_dropped_frames_is_variable_framerate(tmp_path):
     """A webm whose frames really are unevenly spaced stays variable."""
     path = make_webm(tmp_path / 'variable.webm', 30, duration=4,
-                     extra_arguments=['-vf', "select='not(mod(n,3))+not(mod(n,7))'",
-                                      '-vsync', 'vfr'])
+                     extra_arguments=['-vf', "select='not(mod(n,3))+not(mod(n,7))'"])
     vid = npimage.VideoStreamer(str(path), cache_index=False)
     try:
         assert vid.framerate == 'variable'
