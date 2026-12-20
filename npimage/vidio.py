@@ -211,6 +211,9 @@ def load_video(filename,
                     raise RuntimeError('PyAV seek failed. Please report how this happened'
                                        ' at github.com/jasper-tms/npimage/issues')
                 data[i] = img
+            # stream.frames also counts frames that the container's edit list
+            # trims off, which are never decoded.
+            data = data[:i + 1]
             if (data[-1] == 0).all():
                 print('WARNING: Last frame of video is all zeros, this may'
                       ' indicate an error in video loading unless you expected this.')
@@ -276,7 +279,7 @@ _cache_size_units = {
 # Bumped whenever the on-disk .index format changes in a way that makes
 # previously written index files unusable or obsolete. Index files without
 # this key, or with an older value, are discarded and rebuilt.
-_index_format_version = 2
+_index_format_version = 3
 
 # Framerates that real videos are actually shot at, including the awkward
 # 1000/1001 ("NTSC") rates. A short clip's timestamps often can't distinguish
@@ -758,6 +761,10 @@ class VideoStreamer:
                 # Access as packets to only read metadata (fast), not pixel data (slow)
                 for packet in tqdm(container.demux(stream), total=stream.frames,
                                    desc='Indexing frames', disable=not self.verbose):
+                    # Decoders give no frame for packets that the container's
+                    # edit list trims off. (Old PyAV versions lack is_discard.)
+                    if getattr(packet, 'is_discard', False):
+                        continue
                     if packet.pts is not None and packet.pts >= start_pts:
                         frames_pts.append(packet.pts)
 

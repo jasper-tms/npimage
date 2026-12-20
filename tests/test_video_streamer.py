@@ -87,6 +87,54 @@ def test_negative_pts_priming_packet(tmp_path):
     assert isinstance(last_frame, np.ndarray)
 
 
+@pytest.mark.slow
+def test_frames_trimmed_off_the_end(tmp_path):
+    """
+    Frames that an mp4's edit list trims off the end are not counted.
+
+    The file still holds packets for them, but decoders discard them, so
+    counting them gives a last frame that can never be read. iPhone
+    recordings often have such packets.
+    """
+    import av
+
+    video_path = tmp_path / 'trimmed_end.mp4'
+    result = subprocess.run([
+        'ffmpeg', '-y',
+        '-f', 'lavfi', '-i', 'testsrc=size=320x240:rate=30:d=1',
+        '-c:v', 'libx264', '-bf', '2', '-pix_fmt', 'yuv420p',
+        str(video_path),
+    ], capture_output=True, text=True)
+    assert result.returncode == 0, f'ffmpeg failed: {result.stderr}'
+
+    # Shorten the edit list's only entry from 1 second to 0.8. After the box's
+    # name come 4 bytes of version and flags, 4 of entry count, then the
+    # entry's duration in the movie's timescale (1000 ticks per second).
+    data = bytearray(video_path.read_bytes())
+    assert data.count(b'elst') == 1
+    start = data.index(b'elst') + 12
+    assert int.from_bytes(data[start:start + 4], 'big') == 1000
+    data[start:start + 4] = (800).to_bytes(4, 'big')
+    video_path.write_bytes(data)
+
+    with av.open(str(video_path)) as container:
+        decoded = [(frame.pts, frame.to_ndarray(format='rgb24'))
+                   for frame in container.decode(video=0)]
+    assert len(decoded) < len(demuxed_pts(video_path)), (
+        'Test video should have packets that are not decoded')
+
+    vid = npimage.VideoStreamer(str(video_path))
+    try:
+        assert vid.n_frames == len(decoded)
+        assert list(vid.frames_pts) == [pts for pts, _ in decoded]
+        assert np.array_equal(vid[-1], decoded[-1][1])
+    finally:
+        vid.close()
+
+    loaded = npimage.load_video(str(video_path))
+    assert np.array_equal(loaded, [image for _, image in decoded])
+
+
 def test_duration_matches_n_frames_over_fps():
     """
     `duration` follows the View-B convention: each frame occupies one
