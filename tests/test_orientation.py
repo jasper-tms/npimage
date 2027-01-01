@@ -19,7 +19,7 @@ def _save_with_orientation(array, path, orientation):
     image.save(str(path), exif=exif)
 
 
-@pytest.mark.parametrize('extension', ['jpg', 'png'])
+@pytest.mark.parametrize('extension', ['jpg', 'png', 'webp'])
 def test_load_applies_rotate_90(tmp_path, extension):
     """
     A photo whose pixels are stored landscape but tagged Rotate 90 CW loads

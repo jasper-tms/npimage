@@ -18,7 +18,7 @@ import numpy as np
 from . import vidio, operations, utils
 
 supported_extensions = [
-    'tif', 'tiff', 'jpg', 'jpeg', 'png', 'pbm',
+    'tif', 'tiff', 'jpg', 'jpeg', 'png', 'webp', 'pbm',
     'nrrd', 'zarr', 'raw', 'vol', 'ng', 'heic'
 ]
 
@@ -51,7 +51,7 @@ def load(filename, dim_order='zyx', **kwargs) -> Union[np.ndarray, Tuple[np.ndar
     data = None
     metadata = None
 
-    if extension in ['jpg', 'jpeg', 'png']:
+    if extension in ['jpg', 'jpeg', 'png', 'webp']:
         from PIL import Image, ImageOps
         # PIL.Image.open returns the raw stored pixels and does not apply the
         # EXIF Orientation tag, so photos taken in a rotated orientation would
@@ -171,6 +171,8 @@ def save(data,
 
     Currently `pixel_size`, `units`, and `compress` are only recognized
     when saving to .nrrd and .ng files, and ignored otherwise.
+
+    Saving to .webp is lossy, like .jpg, and stores 1-channel images as RGB.
     """
     filename = os.path.expanduser(str(filename))
     filename = filename.rstrip('/')
@@ -204,7 +206,7 @@ def save(data,
         import tifffile
         tifffile.imwrite(filename, data=data)
 
-    if extension in ['jpg', 'jpeg', 'png']:
+    if extension in ['jpg', 'jpeg', 'png', 'webp']:
         # imagej only writes 8-bit jpgs, with nasty clipping if you try to save
         # a 16 or 32 bit image as jpg. PIL probably does too. TODO investigate,
         # and print warning if user tries to save a 16- or more bit array as jpg.
